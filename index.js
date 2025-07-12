@@ -123,6 +123,23 @@ async function run() {
       res.send(result);
     });
 
+    // GET /payment-history - Only for logged-in employees
+    app.get("/payment-history", verifyFbToken, async (req, res) => {
+      const email = req.decoded.email;
+      const page = parseInt(req.query.page) || 1;
+      const limit = 5;
+      const skip = (page - 1) * limit;
+
+      const payments = await paymentCollection
+        .find({ email })
+        .sort({ createdAt: 1 }) // earliest first
+        .skip(skip)
+        .limit(limit)
+        .toArray();
+
+      res.send(payments);
+    });
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
