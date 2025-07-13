@@ -37,6 +37,7 @@ async function run() {
     const db = client.db("workPulseDb"); //database name
     const usersCollection = db.collection("users");
     const worksheetCollection = db.collection("employee_worksheets");
+    const payrollCollection = db.collection("payroll");
 
     //custom middlewears
     const verifyFbToken = async (req, res, next) => {
@@ -138,6 +139,63 @@ async function run() {
         .toArray();
 
       res.send(payments);
+    });
+
+    //get emplyoees only for hr role
+    app.get("/employees", verifyFbToken, async (req, res) => {
+      try {
+        const email = req.decoded.email;
+        const hr = await usersCollection.findOne({ email });
+
+        // Make sure only HRs can access this
+        if (!hr || hr.role !== "HR") {
+          return res.status(403).send({ message: "Forbidden: HR only" });
+        }
+
+        // Fetch only users with role 'employee'
+        const employees = await usersCollection
+          .find({ role: "Employee" })
+          .toArray();
+
+        res.send(employees);
+      } catch (error) {
+        console.error("Error fetching employees:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
+    app.patch("/employee/verify/:id", verifyFbToken, async (req, res) => {
+      const id = req.params.id;
+      const user = await usersCollection.findOne({ _id: new ObjectId(id) });
+      const currentStatus = user?.isVerified || false;
+
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { isVerified: !currentStatus } }
+      );
+
+      res.send(result);
+    });
+
+    app.post("/payroll", verifyFbToken, async (req, res) => {
+      const { employeeId, salary, month, year } = req.body;
+
+      const result = await payrollCollection.insertOne({
+        employeeId,
+        salary,
+        month,
+        year,
+        status: "pending", // Admin will approve
+        createdAt: new Date(),
+      });
+
+      res.send(result);
+    });
+
+    app.get("/employees/:id", async (req, res) => {
+      const { id } = req.params;
+      const employee = await usersCollection.findOne({ _id: new ObjectId(id) });
+      res.send(employee);
     });
 
     // Send a ping to confirm a successful connection
