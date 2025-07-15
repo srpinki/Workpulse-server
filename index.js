@@ -192,10 +192,48 @@ async function run() {
       res.send(result);
     });
 
+    // fetch employee by ID
     app.get("/employees/:id", async (req, res) => {
       const { id } = req.params;
       const employee = await usersCollection.findOne({ _id: new ObjectId(id) });
       res.send(employee);
+    });
+
+    //Fetch All Verified Users
+    app.get("/users/verified", async (req, res) => {
+      const users = await usersCollection.find({ isVerified: true }).toArray();
+      res.send(users);
+    });
+
+    //Fire a User
+    app.patch("/users/fire/:id", async (req, res) => {
+      const { id } = req.params;
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status: "fired" } }
+      );
+      res.send(result);
+    });
+
+    //promote to hr
+    app.patch("/users/make-hr/:id", async (req, res) => {
+      const { id } = req.params;
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { role: "HR" } }
+      );
+      res.send(result);
+    });
+
+    //update salary
+    app.patch("/users/update-salary/:id", async (req, res) => {
+      const { id } = req.params;
+      const { salary } = req.body;
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { salary: salary } }
+      );
+      res.send(result);
     });
 
     // Send a ping to confirm a successful connection
