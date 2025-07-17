@@ -8,6 +8,8 @@ const admin = require("firebase-admin");
 const { ObjectId } = require("mongodb");
 dotenv.config();
 
+const stripe = require("stripe")(process.env.PAYMENT_GATEWAY_KEY);
+
 //middleware
 app.use(cors());
 app.use(express.json());
@@ -70,6 +72,7 @@ async function run() {
       const result = await usersCollection.insertOne(user);
       res.send(result);
     });
+
 
     //add new worksheet for emplyoee
     app.post("/worksheet", verifyFbToken, async (req, res) => {
@@ -178,10 +181,12 @@ async function run() {
     });
 
     app.post("/payroll", verifyFbToken, async (req, res) => {
-      const { employeeId, salary, month, year } = req.body;
+      const { employeeId, name, email, salary, month, year } = req.body;
 
       const result = await payrollCollection.insertOne({
         employeeId,
+        name,
+        email,
         salary,
         month,
         year,
@@ -215,7 +220,7 @@ async function run() {
       res.send(result);
     });
 
-    //promote to hr
+    //promote to HR
     app.patch("/users/make-hr/:id", async (req, res) => {
       const { id } = req.params;
       const result = await usersCollection.updateOne(
@@ -234,6 +239,63 @@ async function run() {
         { $set: { salary: salary } }
       );
       res.send(result);
+    });
+
+    //create payment intant
+    app.post("/create-payment-intent", async (req, res) => {
+      const { amount } = req.body;
+
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: amount * 100, // convert to cents
+        currency: "usd",
+        payment_method_types: ["card"],
+      });
+
+      res.send({ clientSecret: paymentIntent.client_secret });
+    });
+
+    //get payroll
+    app.get("/payroll-requests", async (req, res) => {
+      try {
+        const requests = await payrollCollection
+          .find({})
+          .sort({ year: -1, month: -1 })
+          .toArray();
+        res.send(requests);
+      } catch (err) {
+        res.status(500).send({ error: "Failed to fetch payrolls" });
+      }
+    });
+
+    
+    // PATCH /mark-paid/:id
+    app.patch("/mark-paid/:id", async (req, res) => {
+      const id = req.params.id;
+      const { paymentDate, transactionId } = req.body;
+
+      try {
+        const result = await payrollCollection.updateOne(
+          { _id: new ObjectId(id) },
+          {
+            $set: {
+              paymentDate: new Date(paymentDate),
+              transactionId,
+              status: "paid", 
+            },
+          }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.send({ success: true });
+        } else {
+          res
+            .status(404)
+            .send({ error: "Payroll entry not found or already paid." });
+        }
+      } catch (error) {
+        console.error("Error updating payroll status:", error);
+        res.status(500).send({ error: "Failed to update payment status." });
+      }
     });
 
     // Send a ping to confirm a successful connection
