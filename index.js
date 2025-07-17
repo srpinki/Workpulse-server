@@ -73,6 +73,12 @@ async function run() {
       res.send(result);
     });
 
+    // GET user role by email
+    app.get("/users/role/:email", verifyFbToken, async (req, res) => {
+      const email = req.params.email;
+      const user = await usersCollection.findOne({ email });
+      res.send({ role: user?.role || "Employee" });
+    });
 
     //add new worksheet for emplyoee
     app.post("/worksheet", verifyFbToken, async (req, res) => {
@@ -267,7 +273,6 @@ async function run() {
       }
     });
 
-    
     // PATCH /mark-paid/:id
     app.patch("/mark-paid/:id", async (req, res) => {
       const id = req.params.id;
@@ -280,7 +285,7 @@ async function run() {
             $set: {
               paymentDate: new Date(paymentDate),
               transactionId,
-              status: "paid", 
+              status: "paid",
             },
           }
         );
