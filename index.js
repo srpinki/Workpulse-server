@@ -210,6 +210,22 @@ async function run() {
       res.send(employee);
     });
 
+    // backend route for getting indivisual employeeId
+    app.get("/payments/:id", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        const payments = await payrollCollection
+          .find({ employeeId: id }) // ✅ match string with string
+          .toArray();
+
+        res.send(payments);
+      } catch (err) {
+        console.error("Error fetching payments:", err);
+        res.status(500).send({ error: "Failed to fetch payments." });
+      }
+    });
+
     //Fetch All Verified Users
     app.get("/users/verified", async (req, res) => {
       const users = await usersCollection
@@ -317,66 +333,59 @@ async function run() {
     //   res.send(entries);
     // });
 
+    app.get("/work-entries", async (req, res) => {
+      const { email, month } = req.query;
 
- app.get("/work-entries", async (req, res) => {
-  const { email, month } = req.query;
+      const matchStage = {};
+      if (email) matchStage.email = email;
 
-  const matchStage = {};
-  if (email) matchStage.email = email;
+      // Fetch from employee_worksheets and join users and payroll collections
+      const entries = await worksheetCollection
+        .aggregate([
+          { $match: matchStage },
+          {
+            $lookup: {
+              from: "users",
+              localField: "email",
+              foreignField: "email",
+              as: "userInfo",
+            },
+          },
+          {
+            $lookup: {
+              from: "payroll",
+              localField: "email",
+              foreignField: "email",
+              as: "payrollInfo",
+            },
+          },
+          {
+            $unwind: {
+              path: "$userInfo",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $unwind: {
+              path: "$payrollInfo",
+              preserveNullAndEmptyArrays: true,
+            },
+          },
+          {
+            $addFields: {
+              name: "$userInfo.name",
+              salary: "$userInfo.salary",
+              month: "$payrollInfo.month",
+              year: "$payrollInfo.year",
+            },
+          },
+          // Optional filter by month after adding it
+          ...(month ? [{ $match: { month: month } }] : []),
+        ])
+        .toArray();
 
-  // Fetch from employee_worksheets and join users and payroll collections
-  const entries = await worksheetCollection.aggregate([
-    { $match: matchStage },
-    {
-      $lookup: {
-        from: "users",
-        localField: "email",
-        foreignField: "email",
-        as: "userInfo"
-      }
-    },
-    {
-      $lookup: {
-        from: "payroll",
-        localField: "email",
-        foreignField: "email",
-        as: "payrollInfo"
-      }
-    },
-    {
-      $unwind: {
-        path: "$userInfo",
-        preserveNullAndEmptyArrays: true
-      }
-    },
-    {
-      $unwind: {
-        path: "$payrollInfo",
-        preserveNullAndEmptyArrays: true
-      }
-    },
-    {
-      $addFields: {
-        name: "$userInfo.name",
-        month: "$payrollInfo.month",
-        year: "$payrollInfo.year"
-      }
-    },
-    // Optional filter by month after adding it
-    ...(month ? [{ $match: { month: month } }] : [])
-  ]).toArray();
-
-  res.send(entries);
-});
-
-
-
-
-
-
-
-
-    
+      res.send(entries);
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
