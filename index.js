@@ -212,7 +212,9 @@ async function run() {
 
     //Fetch All Verified Users
     app.get("/users/verified", async (req, res) => {
-      const users = await usersCollection.find({ isVerified: true }).toArray();
+      const users = await usersCollection
+        .find({ isVerified: true, role: { $ne: "Admin" } })
+        .toArray();
       res.send(users);
     });
 
@@ -302,6 +304,79 @@ async function run() {
         res.status(500).send({ error: "Failed to update payment status." });
       }
     });
+
+    // GET /work-entries?email=user@example.com&month=July
+    // app.get("/work-entries", async (req, res) => {
+    //   const { email, month } = req.query;
+
+    //   const query = {};
+    //   if (email) query.email = email;
+    //   if (month) query.month = month;
+
+    //   const entries = await worksheetCollection.find(query).toArray();
+    //   res.send(entries);
+    // });
+
+
+ app.get("/work-entries", async (req, res) => {
+  const { email, month } = req.query;
+
+  const matchStage = {};
+  if (email) matchStage.email = email;
+
+  // Fetch from employee_worksheets and join users and payroll collections
+  const entries = await worksheetCollection.aggregate([
+    { $match: matchStage },
+    {
+      $lookup: {
+        from: "users",
+        localField: "email",
+        foreignField: "email",
+        as: "userInfo"
+      }
+    },
+    {
+      $lookup: {
+        from: "payroll",
+        localField: "email",
+        foreignField: "email",
+        as: "payrollInfo"
+      }
+    },
+    {
+      $unwind: {
+        path: "$userInfo",
+        preserveNullAndEmptyArrays: true
+      }
+    },
+    {
+      $unwind: {
+        path: "$payrollInfo",
+        preserveNullAndEmptyArrays: true
+      }
+    },
+    {
+      $addFields: {
+        name: "$userInfo.name",
+        month: "$payrollInfo.month",
+        year: "$payrollInfo.year"
+      }
+    },
+    // Optional filter by month after adding it
+    ...(month ? [{ $match: { month: month } }] : [])
+  ]).toArray();
+
+  res.send(entries);
+});
+
+
+
+
+
+
+
+
+    
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
