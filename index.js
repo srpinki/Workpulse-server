@@ -135,19 +135,25 @@ async function run() {
 
     // GET /payment-history - Only for logged-in employees
     app.get("/payment-history", verifyFbToken, async (req, res) => {
-      const email = req.decoded.email;
-      const page = parseInt(req.query.page) || 1;
-      const limit = 5;
-      const skip = (page - 1) * limit;
+      try {
+        const email = req.decoded.email;
+        const page = parseInt(req.query.page) || 1;
+        const limit = 5;
+        const skip = (page - 1) * limit;
 
-      const payments = await paymentCollection
-        .find({ email })
-        .sort({ createdAt: 1 }) // earliest first
-        .skip(skip)
-        .limit(limit)
-        .toArray();
+        // Filter only paid records
+        const payments = await payrollCollection
+          .find({ email, paymentDate: { $exists: true } }) // only show paid ones
+          .sort({ paymentDate: -1 }) // newest first
+          .skip(skip)
+          .limit(limit)
+          .toArray();
 
-      res.send(payments);
+        res.send(payments);
+      } catch (error) {
+        console.error(" Error in /payment-history:", error);
+        res.status(500).send({ error: "Internal server error." });
+      }
     });
 
     //get emplyoees only for hr role
@@ -211,7 +217,7 @@ async function run() {
     });
 
     // backend route for getting indivisual employeeId
-    app.get("/payments/:id", async (req, res) => {
+    app.get("/payments/:id", verifyFbToken, async (req, res) => {
       const { id } = req.params;
 
       try {
@@ -321,17 +327,7 @@ async function run() {
       }
     });
 
-    // GET /work-entries?email=user@example.com&month=July
-    // app.get("/work-entries", async (req, res) => {
-    //   const { email, month } = req.query;
-
-    //   const query = {};
-    //   if (email) query.email = email;
-    //   if (month) query.month = month;
-
-    //   const entries = await worksheetCollection.find(query).toArray();
-    //   res.send(entries);
-    // });
+    // GET /work-entries
 
     app.get("/work-entries", async (req, res) => {
       const { email, month } = req.query;
