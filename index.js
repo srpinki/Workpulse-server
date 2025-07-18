@@ -383,6 +383,27 @@ async function run() {
       res.send(entries);
     });
 
+    //dashboard overview
+    app.get("/dashboard-overview", async (req, res) => {
+  try {
+    const totalEmployees = await usersCollection.countDocuments();
+
+    const worksheets = await worksheetCollection.find().toArray();
+    const totalEntries = worksheets.length;
+
+    const productivity = totalEntries > 0 ? ((totalEntries / totalEmployees) * 10).toFixed(1) : 0;
+
+    res.send({
+      totalEmployees,
+      productivity,
+    });
+  } catch (error) {
+    console.error("Dashboard Overview Error:", error);
+    res.status(500).send({ message: "Failed to load dashboard stats." });
+  }
+});
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
