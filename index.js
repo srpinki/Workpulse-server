@@ -40,6 +40,7 @@ async function run() {
     const usersCollection = db.collection("users");
     const worksheetCollection = db.collection("employee_worksheets");
     const payrollCollection = db.collection("payroll");
+    const contactCollection = db.collection("contact_messages");
 
     //custom middlewears
     const verifyFbToken = async (req, res, next) => {
@@ -385,24 +386,52 @@ async function run() {
 
     //dashboard overview
     app.get("/dashboard-overview", async (req, res) => {
-  try {
-    const totalEmployees = await usersCollection.countDocuments();
+      try {
+        const totalEmployees = await usersCollection.countDocuments();
 
-    const worksheets = await worksheetCollection.find().toArray();
-    const totalEntries = worksheets.length;
+        const worksheets = await worksheetCollection.find().toArray();
+        const totalEntries = worksheets.length;
 
-    const productivity = totalEntries > 0 ? ((totalEntries / totalEmployees) * 10).toFixed(1) : 0;
+        const productivity =
+          totalEntries > 0
+            ? ((totalEntries / totalEmployees) * 10).toFixed(1)
+            : 0;
 
-    res.send({
-      totalEmployees,
-      productivity,
+        res.send({
+          totalEmployees,
+          productivity,
+        });
+      } catch (error) {
+        console.error("Dashboard Overview Error:", error);
+        res.status(500).send({ message: "Failed to load dashboard stats." });
+      }
     });
-  } catch (error) {
-    console.error("Dashboard Overview Error:", error);
-    res.status(500).send({ message: "Failed to load dashboard stats." });
-  }
-});
 
+    // POST /api/contact-message
+    app.post("/contact-message", async (req, res) => {
+      const { email, message } = req.body;
+
+      if (!email || !message) {
+        return res
+          .status(400)
+          .json({ error: "Email and message are required" });
+      }
+
+      try {
+        const doc = {
+          email,
+          message,
+          createdAt: new Date(),
+          status: "unread",
+        };
+
+        await contactCollection.insertOne(doc);
+        res.status(200).json({ success: true });
+      } catch (err) {
+        console.error("Error saving contact message:", err);
+        res.status(500).json({ error: "Failed to save message" });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
